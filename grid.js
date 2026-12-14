@@ -5,6 +5,10 @@ const layers = { main: 'Cifra', top: 'Sopra', bottom: 'Sotto' };
 const clipboardType = 'application/x-qmath-grid+json';
 const clip = (value, limit) => Math.min(limit - 1, Math.max(0, value));
 const normalKey = key => ({ '-': '−', '*': '×', '/': ':', '.': ',' }[key] ?? key);
+const carryLabel = block => block.template === 'subtract' ? 'Prestito' : 'Riporto';
+const carryStrip = block => block.template === 'subtract' ? 'prestiti' : 'riporti';
+const fitsOperands = block => block.template === 'multiply' ||
+  (block.template === 'subtract' && hasRightColumnLayout(block));
 const symbol = /^[\p{L}\p{N}\p{Sm}\p{Sc},.:;!?%()[\]{}'’"°·…]$/u;
 const symbolsFrom = (value, max = 1) => [...String(value)].map(normalKey)
   .filter(char => symbol.test(char)).slice(0, max).join('');
@@ -57,7 +61,7 @@ export function paintGrid(block, root, state, signs = columnSigns(block)) {
     if (state) {
       node.setAttribute('aria-selected', String(marked));
       const location = node.parentElement.classList.contains('grid-carry-row')
-        ? `Riporto, colonna ${c + 1}` : `Riga ${r + 1}, colonna ${c + 1}`;
+        ? `${carryLabel(block)}, colonna ${c + 1}` : `Riga ${r + 1}, colonna ${c + 1}`;
       node.setAttribute('aria-label', [location, cell?.main,
         cell?.strike && 'barrata', cell?.top && `sopra ${cell.top}`,
         cell?.bottom && `sotto ${cell.bottom}`].filter(Boolean).join(', '));
@@ -116,7 +120,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
   let annotation = '';
   let carryMode = '';
   let carryCell;
-  const carryName = block.template === 'subtract' ? 'prestito' : 'riporto';
+  const carryName = carryLabel(block).toLowerCase();
   const carryPrompt = el('span', { class: 'carry-prompt', role: 'status' });
   const carryInput = el('input', { type: 'text', inputmode: 'numeric', maxlength: 5, autocomplete: 'off',
     'aria-label': carryName === 'prestito' ? 'Valore del prestito' : 'Valore del riporto' });
@@ -154,10 +158,10 @@ export function gridElement(block, ctx, carryEditor, presentation) {
       carryPrompt.textContent = 'Scegli una cifra o una casella vuota.';
       return;
     }
-    const useStrip = rightLayout && (block.template === 'add' || state.r < (columnSeparator(block)?.r ?? 3));
+    const useStrip = rightLayout && (block.template !== 'multiply' || state.r < (columnSeparator(block)?.r ?? 3));
     const r = useStrip ? 0 : state.r;
     const cell = block.cells[gridKey(r, state.c)];
-    carryPrompt.textContent = useStrip ? `Riga dei riporti, colonna ${state.c + 1}` : `Riga ${r + 1}, colonna ${state.c + 1}`;
+    carryPrompt.textContent = useStrip ? `Riga dei ${carryStrip(block)}, colonna ${state.c + 1}` : `Riga ${r + 1}, colonna ${state.c + 1}`;
     carryInput.value = initial ?? cell?.top ?? '';
     carryCell = { r, c: state.c };
     showCarry('write');
@@ -302,7 +306,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
           cell.main = key;
           delete cell.strike;
         }
-      }, layer === 'main' && (block.template === 'multiply' && r < (columnSeparator(block)?.r ?? 0)));
+      }, layer === 'main' && fitsOperands(block) && r < (columnSeparator(block)?.r ?? 0));
       annotation = slot;
       if (layer === 'main' && ctx.settings().advance) move(state.r, state.c + 1, false, scroll);
     }
@@ -371,7 +375,7 @@ function update(block, ctx, action, fit = false) {
   const state = ctx.gridState(block);
   ctx.change(() => {
     action();
-    if (fit) fitMultiplication(block, state);
+    if (fit) fitColumn(block, state);
     if (block.type === 'column') block.done = false;
   }, null, false);
   const root = document.querySelector(`[data-grid="${block.id}"]`);
@@ -421,30 +425,42 @@ export function pasteGrid(block, ctx, data) {
         });
       });
     });
-  }, block.template === 'multiply' && top < (columnSeparator(block)?.r ?? 0));
+  }, fitsOperands(block) && top < (columnSeparator(block)?.r ?? 0));
 }
 
-function fitMultiplication(block, state) {
+function fitColumn(block, state) {
   const bar = columnSeparator(block);
   if (!bar) return;
-  function factor(r) {
+  function operand(r) {
     const row = Array.from({ length: block.cols }, (_, c) => block.cells[gridKey(r, c)]?.main ?? '');
     const first = row.findIndex(value => /^[0-9]$/.test(value));
     const last = row.findLastIndex(value => /^[0-9]$/.test(value));
     if (first < 0) return;
     const digits = row.slice(first, last + 1).map(value => value || ' ').join('');
     if (!/^\d+([,.]\d+)?$/.test(digits)) return;
-    const comma = digits.search(/[,.]/);
-    return { last, count: digits.length - (comma < 0 ? 0 : 1), decimal: comma >= 0 };
+    const [integer, fraction = ''] = digits.split(/[,.]/);
+    return { last, integer, fraction, count: integer.length + fraction.length };
   }
-  const first = factor(bar.r - 2);
-  const second = factor(bar.r - 1);
+  const first = operand(bar.r - 2);
+  const second = operand(bar.r - 1);
   if (!first || !second) return;
 
-  const partials = second.count > 1 ? second.count : 0;
-  block.rows = Math.max(block.rows, Math.min(60, bar.r + partials + 1));
-  const width = first.count + second.count + (first.decimal || second.decimal ? 1 : 0);
-  const required = width - first.last - 1;
+  let required;
+  if (block.template === 'multiply') {
+    const partials = second.count > 1 ? second.count : 0;
+    block.rows = Math.max(block.rows, Math.min(60, bar.r + partials + 1));
+    const width = first.count + second.count + (first.fraction || second.fraction ? 1 : 0);
+    required = width - first.last - 1;
+  } else {
+    const units = number => number.last - (number.fraction ? number.fraction.length + 1 : 0);
+    if (units(first) !== units(second)) return;
+    const scale = Math.max(first.fraction.length, second.fraction.length);
+    const scaled = number => BigInt(number.integer + number.fraction.padEnd(scale, '0'));
+    const difference = scaled(second) - scaled(first);
+    if (difference <= 0n) return;
+    const integerWidth = Math.max(1, String(difference).length - scale);
+    required = integerWidth - units(first);
+  }
   if (required <= 0) return;
 
   const cells = Object.entries(block.cells).map(([key, cell]) => [key.split(',').map(Number), cell]);
@@ -465,7 +481,7 @@ function shiftCells(block, ctx, dr, dc) {
   const state = ctx.gridState(block);
   const box = rect(state);
   if (dr && hasRightColumnLayout(block) && (box.top === 0 || box.top + dr === 0)) {
-    ctx.message('La prima riga è riservata ai riporti.');
+    ctx.message(`La prima riga è riservata ai ${carryStrip(block)}.`);
     return;
   }
   if (box.top + dr < 0 || box.left + dc < 0 ||
@@ -492,7 +508,7 @@ function resize(block, ctx, axis, insert, at, afterResize) {
   const dim = vertical ? 'rows' : 'cols';
   const protectedRow = vertical && hasRightColumnLayout(block) && (at ?? state[axis]) === 0;
   if (protectedRow && !insert) {
-    ctx.message('La prima riga è riservata ai riporti.');
+    ctx.message(`La prima riga è riservata ai ${carryStrip(block)}.`);
     return;
   }
   const index = protectedRow ? 1 : at ?? state[axis];

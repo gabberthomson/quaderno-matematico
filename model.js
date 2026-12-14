@@ -16,6 +16,7 @@ export const templates = {
   add: ['Addizione', '+'], subtract: ['Sottrazione', '−'],
   multiply: ['Moltiplicazione', '×'], divide: ['Divisione', ':']
 };
+const rightColumnTemplates = new Set(['add', 'subtract', 'multiply']);
 
 export const uid = () => crypto.randomUUID();
 export const clone = (value) => structuredClone(value);
@@ -33,15 +34,12 @@ export function newBlock(type, template = 'add') {
   if (type === 'column') {
     grid.template = template;
     grid.done = false;
-    if (template === 'add' || template === 'multiply') {
+    if (rightColumnTemplates.has(template)) {
       grid.columnLayout = 'right';
       grid.rows++;
       grid.lines.push({ axis: 'h', r: 3, c: 0, length: grid.cols });
     } else if (template === 'divide') {
       grid.lines.push({ axis: 'v', r: 0, c: 7, length: 5 }, { axis: 'h', r: 2, c: 7, length: 5 });
-    } else {
-      grid.cells['1,0'] = { main: templates[template][1] };
-      grid.lines.push({ axis: 'h', r: 2, c: 0, length: 12 });
     }
   }
   return grid;
@@ -71,7 +69,7 @@ export const gridKey = (r, c) => `${r},${c}`;
 export const isGrid = block => block?.type === 'grid' || block?.type === 'column';
 export const hasRightColumnLayout = block =>
   block.type === 'column' && block.columnLayout === 'right' &&
-  (block.template === 'add' || block.template === 'multiply');
+  rightColumnTemplates.has(block.template);
 
 export function columnSeparator(block, after = 1) {
   const numbers = Object.entries(block.cells).flatMap(([key, cell]) =>
@@ -91,7 +89,9 @@ export function columnSigns(block) {
   const values = r => Array.from({ length: block.cols }, (_, c) => block.cells[gridKey(r, c)]?.main ?? '');
   const hasDigit = value => /^[0-9]$/.test(value);
   function place(r, row, sign) {
-    if (!row.some(hasDigit) || row.includes(sign) || (sign === '×' && row.some(value => /^[xX*]$/.test(value)))) return;
+    if (!row.some(hasDigit) || row.includes(sign) ||
+        (sign === '×' && row.some(value => /^[xX*]$/.test(value))) ||
+        (sign === '−' && row.some(value => /^[-–]$/.test(value)))) return;
     const after = row.findLastIndex(value => /^[0-9,.]$/.test(value)) + 1;
     if (!row[after]) signs.set(gridKey(r, after), sign);
   }
@@ -160,7 +160,7 @@ export function parseDocument(text) {
       block.cols = num(value.cols, 1, 60, 12);
       if (Object.hasOwn(templates, value.template ?? '')) block.template = value.template;
       if (value.columnLayout === 'right' && block.type === 'column' &&
-          (block.template === 'add' || block.template === 'multiply')) {
+          rightColumnTemplates.has(block.template)) {
         block.columnLayout = 'right';
       }
       if (block.type === 'column') block.done = value.done === true;
@@ -208,8 +208,8 @@ export function demoDocument() {
     '2,5': { main: '1' }, '2,6': { main: '8' }, '3,5': { main: '4' }, '3,6': { main: '5' }
   });
   Object.assign(subtraction.cells, {
-    '0,5': { main: '5', top: '4', strike: true }, '0,6': { main: '2', top: '12' },
-    '1,5': { main: '2' }, '1,6': { main: '7' }, '2,5': { main: '2' }, '2,6': { main: '5' }
+    '0,5': { top: '4' }, '0,6': { top: '12' }, '1,5': { main: '5', strike: true }, '1,6': { main: '2' },
+    '2,5': { main: '2' }, '2,6': { main: '7' }, '3,5': { main: '2' }, '3,6': { main: '5' }
   });
   second.blocks.push({ ...newBlock('title'), text: 'Operazioni in colonna' }, addition, subtraction);
   return doc;

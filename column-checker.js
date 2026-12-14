@@ -74,6 +74,40 @@ function checkCarries(block, operands, units, boundary, scale) {
   return { status: 'correct', detail: 'I riporti scritti sono corretti.' };
 }
 
+function checkBorrows(block, [first, second], negative) {
+  const strip = hasRightColumnLayout(block);
+  const entered = Object.entries(block.cells).flatMap(([key, { top }]) => {
+    const [r, c] = key.split(',').map(Number);
+    return top && (r === first.r || (strip && r === 0)) ? [[c, top]] : [];
+  });
+  if (!entered.length) return;
+  if (negative) return review('Controlla a mano i prestiti di questa sottrazione con risultato negativo.');
+
+  const expected = new Map();
+  const { units } = first;
+  let given = 0;
+  for (let c = Math.max(first.last, second.last); c >= 0; c--) {
+    if (c === units + 1) continue;
+    const minuend = block.cells[gridKey(first.r, c)]?.main ?? '';
+    const subtrahend = block.cells[gridKey(second.r, c)]?.main ?? '';
+    const original = digit(minuend) ? Number(minuend) : 0;
+    const afterGiving = original - given;
+    given = afterGiving < (digit(subtrahend) ? Number(subtrahend) : 0) ? 1 : 0;
+    const replacement = afterGiving + given * 10;
+    if (replacement !== original) expected.set(c, String(replacement));
+  }
+  const wrong = [...new Set(entered.filter(([c, value]) => value !== expected.get(c)).map(([c]) => c + 1))]
+    .sort((a, b) => a - b);
+  if (wrong.length) return { status: 'incorrect', detail: wrong.length === 1
+    ? `Ricontrolla il prestito nella colonna ${wrong[0]} (contando da sinistra).`
+    : `Ricontrolla i prestiti nelle colonne ${wrong.join(', ')} (contando da sinistra).` };
+  const written = new Set(entered.map(([c]) => c));
+  if ([...expected.keys()].some(c => !written.has(c))) {
+    return review('I prestiti scritti sono corretti. Ne manca qualcuno.');
+  }
+  return { status: 'correct', detail: 'I prestiti scritti sono corretti.' };
+}
+
 function partialProducts(first, second, rows, start) {
   const digits = [...String(second.value).padStart(second.digits, '0')].reverse();
   const expected = digits.map((digit, place) => ({ digit: Number(digit), place,
@@ -230,6 +264,9 @@ export function inspectColumn(block) {
   if (extra.length) outcome.checks = extra;
   if (addition) {
     const comparison = checkCarries(block, operands, result.units, line.r, Math.max(...operands.map(row => row.scale)));
+    if (comparison) outcome.comparison = comparison;
+  } else if (template === 'subtract') {
+    const comparison = checkBorrows(block, operands, expected < 0n);
     if (comparison) outcome.comparison = comparison;
   }
   return outcome;
