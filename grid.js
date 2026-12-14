@@ -112,6 +112,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
   if (!ctx) return root;
 
   let pointer = null;
+  let extendTap = false;
   let annotation = '';
   let carryMode = '';
   let carryCell;
@@ -143,7 +144,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
     }
     root.focus({ preventScroll: true });
     move(state.r, state.c, false, true);
-    carryPrompt.textContent = `Scegli dove scrivere il ${carryName}. Usa il mouse oppure le frecce e Invio.`;
+    carryPrompt.textContent = `Scegli dove scrivere il ${carryName}. Tocca una cella oppure usa le frecce e Invio.`;
     showCarry('choose');
   }
 
@@ -199,8 +200,16 @@ export function gridElement(block, ctx, carryEditor, presentation) {
     if (!extend) { state.ar = state.r; state.ac = state.c; }
     annotation = '';
     paintGrid(block, root, state);
-    if (scroll) document.getElementById(root.getAttribute('aria-activedescendant'))
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!scroll) return;
+    const cell = document.getElementById(root.getAttribute('aria-activedescendant'));
+    if (scroll === true) cell?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    else {
+      const frame = root.parentElement;
+      const visible = frame.getBoundingClientRect();
+      const target = cell?.getBoundingClientRect();
+      if (target && target.left < visible.left) frame.scrollLeft += target.left - visible.left - 3;
+      else if (target && target.right > visible.right) frame.scrollLeft += target.right - visible.right + 3;
+    }
   }
   root.addEventListener('focus', () => ctx.activate(block.id));
   root.addEventListener('pointerdown', event => {
@@ -218,7 +227,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
       root.setPointerCapture(pointer);
     }
     root.focus({ preventScroll: true });
-    move(Number(cell.dataset.r), Number(cell.dataset.c), event.shiftKey);
+    move(Number(cell.dataset.r), Number(cell.dataset.c), event.shiftKey || (extendTap && event.pointerType !== 'mouse'));
   });
   root.addEventListener('pointermove', event => {
     if (pointer !== event.pointerId) return;
@@ -228,7 +237,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     root.addEventListener(event, () => { pointer = null; });
   }
-  root.addEventListener('keydown', event => {
+  function handleKey(event, scroll = true) {
     if (event.isComposing || event.ctrlKey || event.metaKey) return;
     const { r, c } = state;
     const inCarryRow = rightLayout && r === 0;
@@ -241,7 +250,7 @@ export function gridElement(block, ctx, carryEditor, presentation) {
       return;
     }
     if (carryMode) {
-      if (delta && !event.altKey) move(r + delta[0], c + delta[1], false, true);
+      if (delta && !event.altKey) move(r + delta[0], c + delta[1], false, scroll);
       else if (event.key === 'Escape') closeCarry();
       else if (event.key === 'Enter' && !event.altKey) writeCarry();
       else if (/^[0-9]$/.test(event.key) && !event.altKey) writeCarry(event.key);
@@ -252,15 +261,15 @@ export function gridElement(block, ctx, carryEditor, presentation) {
     if (delta) {
       event.preventDefault();
       if (event.altKey) shiftCells(block, ctx, ...delta);
-      else move(r + delta[0], c + delta[1], event.shiftKey, true);
+      else move(r + delta[0], c + delta[1], event.shiftKey, scroll);
     } else if (event.key === 'Tab') {
       const col = c + (event.shiftKey ? -1 : 1);
       if (col < 0 || col >= block.cols) return;
       event.preventDefault();
-      move(r, col, false, true);
+      move(r, col, false, scroll);
     } else if (event.key === 'Enter' && !event.altKey) {
       event.preventDefault();
-      move(r + 1, c, false, true);
+      move(r + 1, c, false, scroll);
     } else if (event.key === 'Escape') {
       ctx.focusBlock(block.id);
     } else if (event.altKey) {
@@ -295,8 +304,14 @@ export function gridElement(block, ctx, carryEditor, presentation) {
         }
       }, layer === 'main' && (block.template === 'multiply' && r < (columnSeparator(block)?.r ?? 0)));
       annotation = slot;
-      if (layer === 'main' && ctx.settings().advance) move(state.r, state.c + 1, false, true);
+      if (layer === 'main' && ctx.settings().advance) move(state.r, state.c + 1, false, scroll);
     }
+  }
+  root.addEventListener('keydown', handleKey);
+  root.addEventListener('grid-extend', event => { extendTap = event.detail; });
+  root.addEventListener('grid-key', event => {
+    root.focus({ preventScroll: true });
+    handleKey(new KeyboardEvent('keydown', { key: event.detail, shiftKey: extendTap, cancelable: true }), 'grid');
   });
 
   for (const eventName of ['copy', 'cut']) {
@@ -331,6 +346,25 @@ export function gridElement(block, ctx, carryEditor, presentation) {
     pasteGrid(block, ctx, data);
   });
   return root;
+}
+
+export function gridKeypad(grid) {
+  const keys = [
+    ['7'], ['8'], ['9'], ['+'], ['−'], ['ArrowLeft', '←', 'Cella a sinistra'],
+    ['4'], ['5'], ['6'], ['×'], [':'], ['ArrowRight', '→', 'Cella a destra'],
+    ['1'], ['2'], ['3'], [','], ['='], ['ArrowDown', '↓', 'Cella sotto'],
+    ['0'], ['Backspace', '⌫', 'Cancella nella cella'], ['ArrowUp', '↑', 'Cella sopra']
+  ];
+  const buttons = keys.map(([key, face = key, label = face]) => button(face, () => {
+    grid.dispatchEvent(new CustomEvent('grid-key', { detail: key }));
+  }, { class: 'small-button', 'aria-label': label }));
+  const extend = button('Seleziona celle', () => {
+    const active = extend.getAttribute('aria-pressed') !== 'true';
+    extend.setAttribute('aria-pressed', String(active));
+    grid.dispatchEvent(new CustomEvent('grid-extend', { detail: active }));
+  }, { class: 'small-button grid-extend', 'aria-pressed': 'false' });
+  return el('details', { class: 'grid-keypad' }, el('summary', { text: 'Tastiera numerica' }),
+    el('div', { class: 'grid-keys', role: 'group', 'aria-label': 'Tasti della griglia' }, ...buttons, extend));
 }
 
 function update(block, ctx, action, fit = false) {

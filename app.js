@@ -4,7 +4,7 @@ import {
   newDocument, newPage, pageLabel, parseDocument, templates
 } from './model.js';
 import { decorateMath, expressionTools, renderExpression, staticFormula } from './expressions.js';
-import { addAddend, clearPartialProduct, gridElement, gridTools, markProductTotal, pasteGrid, setGridLayer } from './grid.js';
+import { addAddend, clearPartialProduct, gridElement, gridKeypad, gridTools, markProductTotal, pasteGrid, setGridLayer } from './grid.js';
 import { buildPrint, headerNode } from './printing.js';
 import { digest, download, localData, native, request } from './platform.js';
 import { checkExercises, paintFeedback, pendingFeedback, unavailableFeedback } from './step-feedback.js';
@@ -15,6 +15,7 @@ const sheet = $('sheet');
 const scroller = $('workspace-scroll');
 const dialog = $('dialog');
 const printRoot = $('print-root');
+const compactView = matchMedia('(max-width: 720px), (max-width: 950px) and (pointer: coarse)');
 const glyphs = { title: 'title', text: 'text', math: 'math', column: 'grid', grid: 'grid', image: 'image', space: 'space' };
 const activeLayout = { zoom: 1, tab: 'math', sidebar: true };
 const gridStates = new Map();
@@ -256,7 +257,10 @@ function renderSidebar() {
   $('page-down').disabled = index === doc.pages.length - 1;
   $('block-list').replaceChildren(...page().blocks.map(item => {
     const name = blockLabel(item);
-    const node = button(name, () => goFocus({ blockId: item.id }), {
+    const node = button(name, () => {
+      if (compactView.matches) setSidebar(false);
+      goFocus({ blockId: item.id });
+    }, {
       class: 'side-block', 'data-target': item.id, title: name
     }, glyphs[item.type]);
     return node;
@@ -302,7 +306,7 @@ function renderGrid(item, card) {
   const grid = gridElement(item, ctx, editor);
   const note = input('Annotazione griglia', item.note, value => edit(`nota:${item.id}`, () => { item.note = value; }),
     { class: 'grid-note', placeholder: 'Annotazione', maxlength: 4000 });
-  card.append(el('div', { class: 'grid-scroll' }, grid));
+  card.append(el('div', { class: 'grid-scroll' }, grid), gridKeypad(grid));
   if (item.type !== 'column') {
     card.append(note);
     return;
@@ -471,6 +475,7 @@ function moveBlock(item) {
 }
 
 function pickPage(id) {
+  if (compactView.matches) setSidebar(false, true);
   if (page().id === id) return;
   pageId = id;
   blockId = page().blocks.find(item => isGrid(item) || item.type === 'math')?.id;
@@ -478,7 +483,7 @@ function pickPage(id) {
   group = null;
   scroller.scrollTop = 0;
   render();
-  $('page-list').querySelector('[aria-current="page"]')?.focus();
+  if (!compactView.matches) $('page-list').querySelector('[aria-current="page"]')?.focus();
 }
 
 function addPage() {
@@ -490,6 +495,7 @@ function addPage() {
     stepId = undefined;
   });
   scroller.scrollTop = 0;
+  if (compactView.matches) setSidebar(false, true);
   $('page-list').querySelector('[aria-current="page"]')?.focus();
 }
 
@@ -1154,11 +1160,19 @@ wire('undo', 'undo', () => travel(history, future));
 wire('redo', 'redo', () => travel(future, history));
 wire('tab-math', null, () => selectTab('math'));
 wire('tab-grid', null, () => selectTab('grid'));
-wire('toggle-sidebar', 'panel', () => {
-  activeLayout.sidebar = !activeLayout.sidebar;
-  $('sidebar').hidden = !activeLayout.sidebar;
-  $('toggle-sidebar').setAttribute('aria-expanded', String(activeLayout.sidebar));
-});
+function setSidebar(open, restoreFocus = false) {
+  activeLayout.sidebar = open;
+  $('sidebar').hidden = !open;
+  $('sidebar-dismiss').hidden = !(open && compactView.matches);
+  $('workspace').inert = open && compactView.matches;
+  $('toggle-sidebar').setAttribute('aria-expanded', String(open));
+  if (restoreFocus) $('toggle-sidebar').focus({ preventScroll: true });
+}
+
+wire('toggle-sidebar', 'panel', () => setSidebar(!activeLayout.sidebar));
+$('sidebar-dismiss').addEventListener('click', () => setSidebar(false, true));
+compactView.addEventListener('change', () => setSidebar(!compactView.matches));
+setSidebar(!compactView.matches);
 wire('zoom-in', 'plus', () => zoom(activeLayout.zoom + .1));
 wire('zoom-out', 'minus', () => zoom(activeLayout.zoom - .1));
 wire('zoom-label', null, () => zoom(1));
@@ -1188,6 +1202,11 @@ $('open-file').addEventListener('change', async event => {
 document.addEventListener('keydown', event => {
   if (event.isComposing || dialog.open || event.defaultPrevented) return;
   const key = event.key.toLowerCase();
+  if (key === 'escape' && compactView.matches && activeLayout.sidebar) {
+    event.preventDefault();
+    setSidebar(false, true);
+    return;
+  }
   const mod = event.ctrlKey || event.metaKey;
   let action;
   if (restrictedPaste() && (key === 'paste' || (mod && key === 'v') || (event.shiftKey && key === 'insert'))) {

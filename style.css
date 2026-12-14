@@ -65,6 +65,7 @@ select { border: 1px solid #b9ccc5; border-radius: 7px; background: #fcfefd; min
 #editing-tools select { max-width: 110px; margin-right: 4px; }
 
 .layout { display: flex; min-height: 0; min-width: 0; }
+#sidebar-dismiss, .grid-keypad { display: none; }
 #sidebar { display: flex; flex: 0 0 238px; flex-direction: column; min-width: 0; background: #f8fbf9; border-right: 1px solid #c9d8d2; }
 .side-section { padding: 17px 14px 12px; min-height: 0; }
 .side-section:first-child { max-height: 44%; display: flex; flex-direction: column; }
@@ -295,6 +296,79 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 650; background: #eaf3
   .document-name { gap: 4px; }
   #page-position { display: none; }
   .workspace-footer { padding-inline: 12px; }
+}
+@media (max-width: 720px), (max-width: 950px) and (pointer: coarse) {
+  #app {
+    height: calc(100dvh - var(--math-keyboard-height, 0px));
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .topbar {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 5px 8px; gap: 1px 5px;
+  }
+  .topbar .top-divider, .brand span { display: none; }
+  .brand img { width: 32px; height: 32px; }
+  .file-tools { justify-content: center; gap: 0; }
+  .file-tools .file-button { flex: 1 1 38px; max-width: 48px; min-height: 40px; }
+  .top-end { display: contents; }
+  #help { grid-column: 3; grid-row: 1; }
+  #save-status { grid-column: 1 / -1; grid-row: 2; min-height: 14px; text-align: left; }
+  .commandbar {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 3px 8px; gap: 2px 6px;
+  }
+  .commandbar > .tool-divider, .workspace-footer, #fullscreen { display: none; }
+  #editing-tools { grid-column: 1 / -1; grid-row: 2; padding: 2px; gap: 4px; }
+  .command-end { grid-column: 3; grid-row: 1; margin: 0; }
+  .segmented { justify-self: start; padding: 2px; }
+  .segmented button { min-height: 36px; padding-inline: 7px; }
+  #editing-tools :is(button, select) { min-height: 40px; }
+  .symbol-button { min-width: 40px; }
+  .layout { position: relative; }
+  #sidebar {
+    position: absolute; z-index: 12; inset-block: 0; left: 0;
+    width: min(295px, 85vw); overflow: auto; box-shadow: 6px 0 22px #14313a20;
+  }
+  #sidebar-dismiss { position: absolute; display: block; inset: 0; z-index: 11; border: 0; background: #14313a55; }
+  #workspace { grid-template-rows: 44px minmax(0, 1fr); }
+  .workspace-header { padding-inline: 8px; gap: 8px; }
+  .document-name { flex: 1; }
+  #document-title { width: 100%; min-width: 0; margin: 0; font-size: 16px; }
+  #sheet-wrap { padding: 8px 7px 22px; }
+  .sheet { width: 100%; min-height: 60vh; padding: 15px 9px 22px; }
+  .sheet::before { display: none; }
+  .block-math, .block-column, .block-grid { padding: 8px; }
+  .block-controls, .block-math .block-controls, .block-column .block-controls, .block-grid .block-controls {
+    position: static; width: max-content; margin: 5px 0 0 auto; opacity: 1; pointer-events: auto;
+  }
+  .block-controls .icon-button { min-height: 38px; min-width: 38px; }
+  .step { grid-template-columns: 31px minmax(0, 1fr) auto; gap: 4px; }
+  .step > .equal { grid-column: 1; grid-row: 1; }
+  .step > .fraction-editor { grid-column: 2 / -1; grid-row: 1; }
+  .step > .step-actions { grid-column: 3; grid-row: 2; justify-self: end; }
+  .step > .step-note { grid-column: 1 / 3; grid-row: 2; width: 100%; }
+  .step > :is(.cancellation-bar, .step-feedback) { grid-column: 1 / -1; }
+  .step-actions .icon-button, .step-done { min-height: 40px; }
+  :is(.exercise-number, .grid-note, .step-note, .image-alt, .carry-editor input, dialog input, dialog select) { font-size: 16px; }
+  .review-step { grid-template-columns: minmax(0, 1fr); }
+  .review-step .step-feedback { grid-column: 1; }
+  .grid-keypad { display: block; margin-block: 5px; }
+  .grid-keypad summary, .grid-keypad button { min-height: 40px; }
+  .grid-keypad summary { padding: 8px; color: var(--teal); cursor: pointer; font-weight: 650; }
+  .grid-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .grid-keys button { min-width: 0; padding: 4px; font-size: 17px; }
+  .grid-keypad .grid-extend { grid-column: span 3; font-size: 13px; }
+  .dialog-heading, .dialog-body, .dialog-actions { padding: 12px; }
+  .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-tile { white-space: normal; }
+}
+@media (pointer: coarse) {
+  math-field::part(virtual-keyboard-toggle) { display: inline-flex; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  #app.math-keyboard-open { grid-template-rows: auto minmax(0, 1fr); }
+  .math-keyboard-open :is(.topbar, .workspace-header, .workspace-footer) { display: none; }
+  .math-keyboard-open #workspace { grid-template-rows: minmax(0, 1fr); }
 }
 @media (prefers-contrast: more) {
   .block, .small-button, .grid-cell, .side-page { border-color: #526461; }

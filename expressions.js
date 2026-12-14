@@ -11,6 +11,22 @@ MathfieldElement.computeEngine = null;
 MathfieldElement.decimalSeparator = ',';
 MathfieldElement.locale = 'it';
 
+const touchInput = matchMedia('(pointer: coarse)');
+if (touchInput.matches) {
+  const keyboard = window.mathVirtualKeyboard;
+  keyboard.layouts = ['compact', 'symbols', 'alphabetic'];
+  keyboard.addEventListener('geometrychange', () => {
+    const app = document.getElementById('app');
+    const height = keyboard.visible ? keyboard.boundingRect.height : 0;
+    app.style.setProperty('--math-keyboard-height', `${height}px`);
+    app.classList.toggle('math-keyboard-open', height > 0);
+    if (height) requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active?.matches('math-field.math-entry')) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  });
+}
+
 const multiplication = String.raw`\times`;
 
 export const safeLatex = value => value.replace(
@@ -101,7 +117,7 @@ export function renderExpression(block, ctx) {
     row.append(equal, simplification.editor, actions, simplification.bar, note, feedback);
     stack.append(row);
 
-    field.mathVirtualKeyboardPolicy = 'manual';
+    field.mathVirtualKeyboardPolicy = touchInput.matches ? 'auto' : 'manual';
     field.popoverPolicy = 'off';
     field.addEventListener('mount', () => {
       field.menuItems = [];
