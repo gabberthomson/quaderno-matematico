@@ -11,10 +11,25 @@ MathfieldElement.computeEngine = null;
 MathfieldElement.decimalSeparator = ',';
 MathfieldElement.locale = 'it';
 
+const multiplication = String.raw`\times`;
 const touchInput = matchMedia('(pointer: coarse)');
 if (touchInput.matches) {
   const keyboard = window.mathVirtualKeyboard;
-  keyboard.layouts = ['compact', 'symbols', 'alphabetic'];
+  keyboard.setKeycap('[/]', { ...keyboard.getKeycap('[/]'), label: '/', tooltip: 'Frazione' });
+  keyboard.setKeycap('[*]', { ...keyboard.getKeycap('[*]'), latex: multiplication, tooltip: 'Moltiplicazione' });
+  const arithmetic = {
+    label: '123',
+    tooltip: 'Numeri e operazioni',
+    rows: [
+      ['[+]', '[-]', '[*]', '[/]', { label: ':', insert: ':', tooltip: 'Divisione', class: 'big-op' },
+        '[=]', '[.]', '[(]', '[)]', String.raw`\sqrt{#0}`],
+      ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]', '[0]'],
+      ['[hr]'],
+      ['[undo]', '[redo]', '[separator]', '#@^{#?}', '[separator]', '[left]', '[right]',
+        { label: '[backspace]', class: 'action hide-shift' }, '[hide-keyboard]']
+    ]
+  };
+  keyboard.layouts = [arithmetic, 'symbols', 'alphabetic'];
   keyboard.addEventListener('geometrychange', () => {
     const app = document.getElementById('app');
     const height = keyboard.visible ? keyboard.boundingRect.height : 0;
@@ -26,8 +41,6 @@ if (touchInput.matches) {
     });
   });
 }
-
-const multiplication = String.raw`\times`;
 
 export const safeLatex = value => value.replace(
   /\\(?:href|url|includegraphics|htmlData|htmlId|htmlClass|htmlStyle|cssId|class|style|data)(?![a-z])/gi,
